@@ -1,0 +1,6 @@
+{
+  "name": "Free WiFi Bangladesh",
+  "description": "Discover nearby free public Wi-Fi hotspots across all 64 districts of Bangladesh, inspect real signal strength, view OpenStreetMap locations, and connect safely.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

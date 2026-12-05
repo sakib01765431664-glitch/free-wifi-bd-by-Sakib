@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.FreeWiFiBangladesh" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#059669</item>
+        <item name="colorSecondary">#0284C7</item>
+        <item name="android:statusBarColor">#059669</item>
+    </style>
+</resources>

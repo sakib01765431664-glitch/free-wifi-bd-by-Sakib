@@ -1,0 +1,398 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isSuperAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'sakib01765431664@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCategory(cat) {
+      return cat in [
+        'government_office',
+        'public_park',
+        'railway_station',
+        'bus_terminal',
+        'airport',
+        'hospital',
+        'university_college',
+        'library',
+        'shopping_mall',
+        'restaurant_cafe',
+        'public_service',
+        'other_authorized'
+      ];
+    }
+
+    function isValidSecurityType(sec) {
+      return sec in ['open', 'captive_portal', 'wpa2_authorized'];
+    }
+
+    function isValidVerificationStatus(status) {
+      return status in ['verified', 'unverified', 'temporarily_unavailable', 'rejected'];
+    }
+
+    function isValidHotspot(data) {
+      return data.keys().hasAll([
+        'id', 'ssid', 'name', 'district', 'upazila', 'address',
+        'latitude', 'longitude', 'provider', 'category', 'isFree',
+        'securityType', 'connectionInstructions', 'operatingHours',
+        'verificationStatus', 'submittedBy', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'ssid', 'name', 'nameBn', 'district', 'upazila', 'address',
+        'latitude', 'longitude', 'provider', 'category', 'isFree',
+        'securityType', 'connectionInstructions', 'operatingHours',
+        'verificationStatus', 'lastVerifiedAt', 'ratingAvg', 'ratingCount',
+        'reportCount', 'submittedBy', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id)
+      && data.ssid is string && data.ssid.size() >= 1 && data.ssid.size() <= 64
+      && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+      && (!('nameBn' in data) || (data.nameBn is string && data.nameBn.size() <= 120))
+      && data.district is string && data.district.size() >= 2 && data.district.size() <= 60
+      && data.upazila is string && data.upazila.size() >= 1 && data.upazila.size() <= 80
+      && data.address is string && data.address.size() >= 3 && data.address.size() <= 240
+      && data.latitude is number && data.latitude >= 20.0 && data.latitude <= 27.0
+      && data.longitude is number && data.longitude >= 87.5 && data.longitude <= 93.0
+      && data.provider is string && data.provider.size() >= 2 && data.provider.size() <= 120
+      && isValidCategory(data.category)
+      && data.isFree is bool
+      && isValidSecurityType(data.securityType)
+      && data.connectionInstructions is string && data.connectionInstructions.size() >= 3 && data.connectionInstructions.size() <= 500
+      && data.operatingHours is string && data.operatingHours.size() >= 2 && data.operatingHours.size() <= 100
+      && isValidVerificationStatus(data.verificationStatus)
+      && (!('lastVerifiedAt' in data) || (data.lastVerifiedAt is string && data.lastVerifiedAt.size() <= 40))
+      && (!('ratingAvg' in data) || (data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5))
+      && (!('ratingCount' in data) || (data.ratingCount is number && data.ratingCount >= 0))
+      && (!('reportCount' in data) || (data.reportCount is number && data.reportCount >= 0))
+      && data.submittedBy is string && data.submittedBy.size() >= 1 && data.submittedBy.size() <= 128
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data, hotspotId) {
+      return data.keys().hasAll([
+        'id', 'hotspotId', 'userId', 'userName', 'rating', 'comment', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'hotspotId', 'userId', 'userName', 'rating', 'comment', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id)
+      && data.hotspotId == hotspotId
+      && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+      && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80
+      && data.rating is number && data.rating >= 1 && data.rating <= 5
+      && data.comment is string && data.comment.size() >= 2 && data.comment.size() <= 400
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+        'id', 'hotspotId', 'hotspotName', 'userId', 'reportType', 'details', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'hotspotId', 'hotspotName', 'userId', 'reportType', 'details', 'suggestedHours', 'status', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.hotspotId)
+      && data.hotspotName is string && data.hotspotName.size() >= 2 && data.hotspotName.size() <= 120
+      && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+      && data.reportType in ['incorrect_location', 'unavailable', 'incorrect_pricing', 'update_hours', 'abuse']
+      && data.details is string && data.details.size() >= 5 && data.details.size() <= 500
+      && (!('suggestedHours' in data) || (data.suggestedHours is string && data.suggestedHours.size() <= 100))
+      && data.status in ['open', 'resolved', 'dismissed']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'displayName', 'preferredLanguage', 'theme', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'displayName', 'email', 'preferredLanguage', 'theme', 'selectedDistrict', 'createdAt', 'updatedAt'
+      ])
+      && data.uid == userId
+      && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+      && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+      && data.preferredLanguage in ['bn', 'en']
+      && data.theme in ['light', 'dark']
+      && (!('selectedDistrict' in data) || (data.selectedDistrict is string && data.selectedDistrict.size() <= 60))
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data, userId, hotspotId) {
+      return data.keys().hasAll(['hotspotId', 'userId', 'createdAt'])
+      && data.keys().hasOnly(['hotspotId', 'userId', 'createdAt'])
+      && data.hotspotId == hotspotId
+      && isValidId(data.hotspotId)
+      && data.userId == userId
+      && data.createdAt is timestamp;
+    }
+
+    function isValidHistory(data, userId) {
+      return data.keys().hasAll(['id', 'userId', 'ssid', 'hotspotName', 'status', 'createdAt'])
+      && data.keys().hasOnly(['id', 'userId', 'hotspotId', 'ssid', 'hotspotName', 'district', 'status', 'createdAt'])
+      && isValidId(data.id)
+      && data.userId == userId
+      && (!('hotspotId' in data) || (data.hotspotId is string && data.hotspotId.size() <= 128))
+      && data.ssid is string && data.ssid.size() >= 1 && data.ssid.size() <= 64
+      && data.hotspotName is string && data.hotspotName.size() >= 1 && data.hotspotName.size() <= 120
+      && (!('district' in data) || (data.district is string && data.district.size() <= 60))
+      && data.status in ['connected', 'disconnected', 'failed', 'cancelled']
+      && data.createdAt is timestamp;
+    }
+
+    function isValidAdmin(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+      && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+      && data.uid == adminId
+      && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+      && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'title', 'body', 'category', 'createdAt'])
+      && data.keys().hasOnly(['id', 'title', 'titleBn', 'body', 'bodyBn', 'category', 'district', 'createdAt'])
+      && isValidId(data.id)
+      && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+      && (!('titleBn' in data) || (data.titleBn is string && data.titleBn.size() <= 120))
+      && data.body is string && data.body.size() >= 2 && data.body.size() <= 400
+      && (!('bodyBn' in data) || (data.bodyBn is string && data.bodyBn.size() <= 400))
+      && data.category in ['verified_nearby', 'area_update', 'availability', 'security_warning', 'connection']
+      && (!('district' in data) || (data.district is string && data.district.size() <= 60))
+      && data.createdAt is timestamp;
+    }
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Hotspots Collection ---
+    match /hotspots/{hotspotId} {
+      allow get: if isValidId(hotspotId) && (
+        existing().verificationStatus in ['verified', 'temporarily_unavailable'] ||
+        (isSignedIn() && existing().submittedBy == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow list: if (
+        resource.data.verificationStatus in ['verified', 'temporarily_unavailable'] ||
+        (isSignedIn() && resource.data.submittedBy == request.auth.uid) ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(hotspotId)
+        && isVerifiedUser()
+        && isValidHotspot(incoming())
+        && incoming().id == hotspotId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            incoming().submittedBy == request.auth.uid &&
+            incoming().verificationStatus == 'unverified' &&
+            (!('ratingAvg' in incoming()) || incoming().ratingAvg == 0) &&
+            (!('ratingCount' in incoming()) || incoming().ratingCount == 0) &&
+            (!('reportCount' in incoming()) || incoming().reportCount == 0)
+          )
+        );
+
+      allow update: if isValidId(hotspotId)
+        && isVerifiedUser()
+        && isValidHotspot(incoming())
+        && incoming().id == existing().id
+        && incoming().submittedBy == existing().submittedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            existing().submittedBy == request.auth.uid &&
+            existing().verificationStatus == 'unverified' &&
+            incoming().verificationStatus == 'unverified' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'nameBn', 'address', 'operatingHours', 'connectionInstructions', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(hotspotId) && isAdmin();
+
+      // Reviews subcollection
+      match /reviews/{reviewId} {
+        allow get: if isValidId(hotspotId) && isValidId(reviewId) && existing().hotspotId == hotspotId;
+        allow list: if isValidId(hotspotId) && resource.data.hotspotId == hotspotId;
+
+        allow create: if isValidId(hotspotId)
+          && isValidId(reviewId)
+          && isVerifiedUser()
+          && isValidReview(incoming(), hotspotId)
+          && incoming().id == reviewId
+          && incoming().userId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/hotspots/$(hotspotId));
+
+        allow update: if isValidId(hotspotId)
+          && isValidId(reviewId)
+          && isVerifiedUser()
+          && isValidReview(incoming(), hotspotId)
+          && incoming().id == existing().id
+          && incoming().hotspotId == existing().hotspotId
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              existing().userId == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'comment', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isValidId(hotspotId) && isValidId(reviewId) && (
+          isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid)
+        );
+      }
+    }
+
+    // --- Community Reports ---
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && (
+        isAdmin() || (isSignedIn() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidReport(incoming())
+        && incoming().id == reportId
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/hotspots/$(incoming().hotspotId));
+
+      allow update: if isValidId(reportId)
+        && isAdmin()
+        && isValidReport(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // --- Owner-Isolated User Profiles & Subcollections ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'preferredLanguage', 'theme', 'selectedDistrict', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      match /favorites/{hotspotId} {
+        allow get: if isValidId(userId) && isValidId(hotspotId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin()) && resource.data.userId == userId;
+
+        allow create: if isValidId(userId)
+          && isValidId(hotspotId)
+          && isOwner(userId)
+          && isValidFavorite(incoming(), userId, hotspotId)
+          && incoming().createdAt == request.time;
+
+        allow delete: if isValidId(userId) && isValidId(hotspotId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /history/{historyId} {
+        allow get: if isValidId(userId) && isValidId(historyId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin()) && resource.data.userId == userId;
+
+        allow create: if isValidId(userId)
+          && isValidId(historyId)
+          && isOwner(userId)
+          && isValidHistory(incoming(), userId)
+          && incoming().id == historyId
+          && incoming().createdAt == request.time;
+
+        allow delete: if isValidId(userId) && isValidId(historyId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // --- Admin Registry ---
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(adminId) && isSuperAdmin() && isValidAdmin(incoming(), adminId);
+      allow delete: if isValidId(adminId) && isSuperAdmin();
+    }
+
+    // --- Public / District Notifications ---
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (
+        existing().category in ['verified_nearby', 'area_update', 'availability', 'security_warning', 'connection'] || isAdmin()
+      );
+      allow list: if resource.data.category in ['verified_nearby', 'area_update', 'availability', 'security_warning', 'connection'] || isAdmin();
+      allow create, update: if isValidId(notificationId)
+        && isAdmin()
+        && isValidNotification(incoming())
+        && incoming().id == notificationId
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+  }
+}
