@@ -60,7 +60,7 @@ jobs:
 
       - name: Build Debug APK
         working-directory: android
-        run: gradle assembleDebug
+        run: gradle assembleDebug --stacktrace
 
       - name: Build Release APK & Play Store AAB
         working-directory: android
@@ -72,7 +72,7 @@ jobs:
           if [ -f "app/release.keystore" ]; then
             export ANDROID_KEYSTORE_PATH="release.keystore"
           fi
-          gradle assembleRelease bundleRelease
+          gradle assembleRelease bundleRelease --stacktrace
 
       - name: Upload Build Artifacts (Debug APK, Release APK, Play Store AAB)
         uses: actions/upload-artifact@v4

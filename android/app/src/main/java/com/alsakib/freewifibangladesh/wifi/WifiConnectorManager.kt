@@ -162,16 +162,15 @@ class WifiConnectorManager(private val context: Context) {
     }
 
     fun openCaptivePortal(url: String?) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val net = connectivityManager.boundNetworkForProcess ?: connectivityManager.activeNetwork
-            if (net != null) {
-                connectivityManager.startCaptivePortalApp(net)
-                return
+        val target = url?.takeIf { it.isNotBlank() }
+            ?: "http://connectivitycheck.gstatic.com/generate_204"
+        try {
+            val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(target)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            context.startActivity(browserIntent)
+        } catch (_: Exception) {
+            openWifiSettings()
         }
-        val target = url ?: "http://connectivitycheck.gstatic.com/generate_204"
-        val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(target))
-        browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(browserIntent)
     }
 }
